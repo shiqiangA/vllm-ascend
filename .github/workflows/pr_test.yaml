@@ -128,6 +128,10 @@ jobs:
       cpu_ut_versions: ${{ steps.vllm.outputs.cpu_ut_versions }}
       src: ${{ steps.filter.outputs.src }}
       ci_pipeline: ${{ steps.filter.outputs.ci_pipeline }}
+      # True when any changed path is not a test_*.py file. A diff made only of
+      # test_*.py files leaves this false, and recommend-tests then does not
+      # append tests merged earlier the same day.
+      outside_test_py: ${{ steps.filter.outputs.outside_test_py }}
       # Paths the coverage recommender does not map onto CPU UT, plus csrc/.
       # A hit appends the cpu-ut alias to the recommendation, and selection
       # runs that suite the same way it runs any recommended UT target.
@@ -331,6 +335,13 @@ jobs:
               - '.github/vllm-main-verified.commit'
               - '.github/vllm-release-tag.commit'
               - '!**/*.md'
+            # Changed paths that are not test_*.py. False only when every
+            # changed file is named test_*.py. Helpers, conftest, and product
+            # code stay true so those PRs still run tests merged earlier today.
+            outside_test_py:
+              - '**'
+              - '!test_*.py'
+              - '!**/test_*.py'
 
       - name: Install vllm-ascend dev (conditional)
         if: steps.filter.outputs.lint_tracker == 'true'
@@ -537,10 +548,12 @@ jobs:
 
       # Extra OBS tests are merged only for main and for the release branch
       # named in coverage_release_branch.txt. Other targets skip the list.
-      # Also skip when the PR has no src paths. Do not skip this job:
-      # ready-precise requires recommend-tests to succeed.
+      # Also skip when the PR has no src paths, and when every changed file is
+      # test_*.py: that diff does not exercise tests merged earlier the same
+      # day. The PR's own changed test files are already in the recommendation.
+      # Do not skip this job: ready-precise requires recommend-tests to succeed.
       - name: Merge extra tests from YAML
-        if: ${{ needs.pre-commit.outputs.src == 'true' }}
+        if: ${{ needs.pre-commit.outputs.src == 'true' && needs.pre-commit.outputs.outside_test_py == 'true' }}
         run: |
           set -euo pipefail
           EXTRA_OBJECT="${COVERAGE_EXTRA_OBJECT:-}"
